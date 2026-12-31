@@ -8,7 +8,7 @@ final class MoteurTests {
     let l: Lieux
     init() throws {
         dossier = FileManager.default.temporaryDirectory.appending(path: "iCleanerTests-\(UUID().uuidString)")
-        l = try FauxMac.creer(dans: dossier)
+        l = try FauxMac.creer(dans: dossier, octetsParKo: 10)
     }
     deinit { try? FileManager.default.removeItem(at: dossier) }
 
@@ -25,7 +25,7 @@ final class MoteurTests {
         #expect(apps.count == 6)
         #expect(try app("Safran").apple)
         let t = Disque.taille(try app("Papillon Notes").url)
-        #expect(t >= 48_000_000 && t < 49_000_000)
+        #expect(t >= 480_000 && t < 520_000)
     }
 
     @Test func trouveLesFichiersDUneApp() throws {
@@ -203,7 +203,7 @@ final class MoteurTests {
     @Test func fonctionneAussiDerriereUnLien() throws {
         let d = URL(fileURLWithPath: "/tmp/iCleanerTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: d) }
-        let l = try FauxMac.creer(dans: d)
+        let l = try FauxMac.creer(dans: d, octetsParKo: 10)
         #expect(Analyse(l, Inventaire.lire(l)).restes().count >= 3)
     }
 

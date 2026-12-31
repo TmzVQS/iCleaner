@@ -14,7 +14,8 @@ APP="dist/iCleaner.app"
 
 swift test
 ./construire.sh
-codesign -dvv "$APP" 2>&1 | grep -q '^Authority=' || { echo "✗ App signée ad hoc."; exit 1; }
+SIGNATURE="$(codesign -dvv "$APP" 2>&1)"
+[[ "$SIGNATURE" == *"Authority="* ]] || { echo "✗ App signée ad hoc."; exit 1; }
 ! LC_ALL=C grep -qaE "/Users/|$USER" "$APP/Contents/MacOS/iCleaner" || { echo "✗ L'app contient des chemins de ce Mac."; exit 1; }
 
 T="$(mktemp -d)"

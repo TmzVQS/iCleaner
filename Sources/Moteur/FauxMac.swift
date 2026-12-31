@@ -2,8 +2,15 @@ import Foundation
 
 /// Fabrique un faux Mac avec de fausses apps, pour les tests et le mode démo.
 public enum FauxMac {
+    /// - Parameter octetsParKo: 1000 pour des tailles réalistes, moins pour des tests rapides.
     @discardableResult
-    public static func creer(dans dossier: URL) throws -> Lieux {
+    public static func creer(dans dossier: URL, octetsParKo: Int = 1000) throws -> Lieux {
+        try $echelle.withValue(octetsParKo) { try remplir(dossier) }
+    }
+
+    @TaskLocal private static var echelle = 1000
+
+    private static func remplir(_ dossier: URL) throws -> Lieux {
         try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
         let l = Lieux.faux(dans: dossier)
         let apps = l.racine.appending(path: "Applications")
@@ -68,7 +75,7 @@ public enum FauxMac {
     static func fichier(_ base: URL, _ chemin: String, _ ko: Int, jours: Int = 0) throws {
         let u = base.appending(path: chemin)
         try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(repeating: 7, count: ko * 1000).write(to: u)
+        try Data(repeating: 7, count: ko * echelle).write(to: u)
         if jours > 0 {
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -Double(jours) * 86_400)], ofItemAtPath: u.path)
         }
