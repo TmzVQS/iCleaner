@@ -35,6 +35,8 @@ struct FeuilleApercu: View {
             if !v.isEmpty { r.append(Paquet(id: "v", titre: "À vérifier", texte: "Sans doute liés à l'app. Dans le doute, laisse-les décochés.", symbole: "questionmark", couleur: .orange, elements: v)) }
             let p = e.filter { $0.certitude == .protege }
             if !p.isEmpty { r.append(Paquet(id: "p", titre: "Gardés", texte: "Peut-être des sauvegardes ou des documents à toi.", symbole: "lock.fill", couleur: .blue, elements: p)) }
+        } else if e.first?.categorie == .recreable {
+            r = e.map { x in Paquet(id: x.id, titre: m.recreables.first { $0.id == x.id }?.nom ?? x.url.lastPathComponent, texte: x.raison, symbole: "arrow.triangle.2.circlepath", couleur: Page.place.couleur, elements: [x]) }
         } else if e.first?.categorie == .installateur {
             r = e.map { Paquet(id: $0.id, titre: $0.url.lastPathComponent, texte: "Fichier d'installation", symbole: "arrow.down.circle.fill", couleur: .green, elements: [$0]) }
         } else {
@@ -80,6 +82,9 @@ struct FeuilleApercu: View {
                     Encart(symbole: "exclamationmark.triangle.fill", couleur: .orange, titre: "\(a.nom) est ouverte", texte: "Ferme-la d'abord, en pensant à enregistrer ton travail.") {
                         Button("Fermer l'app") { m.ouverte(a).forEach { $0.terminate() } }.controlSize(.large).boutonPrincipal(.orange)
                     }
+                }
+                if let p = apercu.app?.precieux {
+                    Encart(symbole: "key.fill", couleur: .orange, titre: "Attention, cette app garde \(p)", texte: "Les données concernées ne sont pas cochées. Elles restent sur ton Mac, sauf si tu les coches.") { EmptyView() }
                 }
                 ForEach(paquets) { carte($0) }
             }

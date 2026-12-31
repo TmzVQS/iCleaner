@@ -52,7 +52,7 @@ struct EcranRestes: View {
 }
 
 /// Une partie moins importante, fermée au départ.
-private struct Repli<C: View>: View {
+struct Repli<C: View>: View {
     let titre: String
     let texte: String
     @Binding var ouvert: Bool

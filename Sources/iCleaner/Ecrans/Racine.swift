@@ -9,8 +9,9 @@ struct Racine: View {
         NavigationSplitView {
             List(selection: Binding(get: { m.page }, set: { if let p = $0 { m.page = p } })) {
                 ligne(.accueil)
-                Section("Faire de la place") { ligne(.apps); ligne(.restes); ligne(.installateurs) }
-                Section("Comprendre") { ligne(.fond) }
+                Section("Faire de la place") { ligne(.apps); ligne(.restes); ligne(.installateurs); ligne(.place) }
+                Section("Prendre soin de ton Mac") { ligne(.sante); ligne(.fond) }
+                Section("Revenir en arrière") { ligne(.historique) }
             }
             .navigationSplitViewColumnWidth(min: 230, ideal: 245, max: 290)
             .safeAreaInset(edge: .bottom) {
@@ -25,6 +26,9 @@ struct Racine: View {
                 case .restes: EcranRestes()
                 case .fond: EcranFond()
                 case .installateurs: EcranInstallateurs()
+                case .place: EcranPlace()
+                case .sante: EcranSante()
+                case .historique: EcranHistorique()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -33,10 +37,10 @@ struct Racine: View {
             .toolbar {
                 if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { Task { await m.analyser() } } label: {
-                        if m.enCours { ProgressView().controlSize(.small) } else { Label("Actualiser", systemImage: "arrow.clockwise") }
+                    Button { Task { await m.actualiser() } } label: {
+                        if m.enCours || m.mesure { ProgressView().controlSize(.small) } else { Label("Actualiser", systemImage: "arrow.clockwise") }
                     }
-                    .disabled(m.enCours).help("Actualiser (⌘R)")
+                    .disabled(m.enCours || m.mesure).help("Actualiser (⌘R)")
                 }
             }
         }
@@ -98,6 +102,11 @@ struct EcranAccueil: View {
                         CarteRubrique(page: .installateurs, titre: "Fichiers d'installation",
                                       chiffre: installateurTexte,
                                       texte: "Inutiles une fois l'app installée.")
+                        CarteRubrique(page: .place, titre: "Ce qui prend de la place", chiffre: m.disque.map { octets($0.total - $0.libre) } ?? "…",
+                                      texte: "Explore ton disque, du plus gros au plus petit.")
+                    }
+                    GridRow {
+                        CarteRubrique(page: .sante, titre: "Santé du Mac", chiffre: santeTexte, texte: "Sauvegarde, batterie, disque et protections.")
                         CarteRubrique(page: .fond, titre: "Lancements automatiques", chiffre: fondTexte,
                                       texte: "Ce qui s'ouvre tout seul, expliqué simplement.")
                     }
@@ -109,7 +118,7 @@ struct EcranAccueil: View {
             HStack(alignment: .top, spacing: 0) {
                 etape("1", "Tu choisis", "Coche ce dont tu ne veux plus.")
                 etape("2", "Tu vérifies", "Une liste te montre tout avant.")
-                etape("3", "Corbeille", "En cas d'erreur, tu peux tout remettre.")
+                etape("3", "Corbeille", "Tu peux tout remettre tant qu'elle n'est pas vidée.")
             }
             .padding(18).carte()
         }
@@ -122,6 +131,10 @@ struct EcranAccueil: View {
     private var installateurTexte: String {
         let t = m.installateurs.filter(\.ancien).reduce(0) { $0 + $1.element.taille }
         return t > 0 ? octets(t) : (m.installateurs.isEmpty ? "Rien à ranger" : pluriel(m.installateurs.count, "récent", "récents"))
+    }
+    private var santeTexte: String {
+        let n = m.sante.filter { $0.etat == .probleme || $0.etat == .attention }.count
+        return n > 0 ? "\(n) à regarder" : "Tout va bien"
     }
     private var fondTexte: String {
         let n = m.taches.filter { $0.etat == .orpheline }.count

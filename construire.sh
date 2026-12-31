@@ -2,7 +2,7 @@
 # Construit dist/iCleaner.app. Avec « installer », le copie aussi dans Applications.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="1.1.0"
+VERSION="2.0.0"
 IDENTITE="TmzVQS Local Signing"
 APP="dist/iCleaner.app"
 

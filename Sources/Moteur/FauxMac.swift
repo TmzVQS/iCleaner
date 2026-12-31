@@ -62,6 +62,17 @@ public enum FauxMac {
         try fichier(b, "Keychains/login.keychain-db", 100)
         try fichier(l.maison, "Documents/com.vieuxstudio.Montage/film.mov", 9_000)
         try fichier(l.maison, "Music/Montage.m4a", 4_000)
+        // Navigateur, dossiers partagés, caches de développement, gros fichiers
+        try app(apps, "Boussole", "net.boussole.navigateur", "7.0", 150_000, schemas: ["http", "https"])
+        try fichier(b, "Application Support/net.boussole.navigateur/Favoris.db", 6_000)
+        try fichier(b, "Caches/net.boussole.navigateur/pages.bin", 40_000)
+        try fichier(l.partage, "Studio Corail/licence.bin", 20)
+        try fichier(l.partage, "Papillon Notes_assistant/x.bin", 20)
+        try fichier(l.maison, ".gradle/caches/jars.bin", 60_000)
+        try fichier(b, "Developer/Xcode/DerivedData/Projet/build.bin", 90_000)
+        try fichier(l.maison, "Movies/Vacances à la mer.mov", 140_000, jours: 300)
+        try fichier(l.maison, "Movies/Anniversaire.mov", 104_000, jours: 700)
+        try fichier(l.maison, "Pictures/Photos 2025/album.zip", 70_000, jours: 400)
         // Installateurs
         try fichier(l.maison, "Downloads/Studio Corail 12.dmg", 180_000, jours: 210)
         try fichier(l.maison, "Downloads/Montage-Installer.pkg", 95_000, jours: 400)
@@ -81,10 +92,11 @@ public enum FauxMac {
         }
     }
 
-    static func app(_ dossier: URL, _ nom: String, _ id: String, _ version: String, _ ko: Int, incluses: [String] = []) throws {
+    static func app(_ dossier: URL, _ nom: String, _ id: String, _ version: String, _ ko: Int, incluses: [String] = [], schemas: [String] = []) throws {
         let c = dossier.appending(path: "\(nom).app/Contents")
         try fichier(c, "MacOS/\(nom)", ko)
-        try plist(["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "CFBundleName": nom], c.appending(path: "Info.plist"))
+        try plist(["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "CFBundleName": nom, "CFBundleURLTypes": [["CFBundleURLSchemes": schemas]],
+                   "CFBundleDocumentTypes": schemas.isEmpty ? [] : [["LSItemContentTypes": ["public.html"]]]], c.appending(path: "Info.plist"))
         for i in incluses { try plist(["CFBundleIdentifier": i], c.appending(path: "PlugIns/\(i).appex/Contents/Info.plist")) }
     }
 

@@ -22,7 +22,7 @@ final class MoteurTests {
 
     @Test func listeLesAppsAvecLeurTaille() throws {
         let apps = Inventaire.lire(l).apps
-        #expect(apps.count == 6)
+        #expect(apps.count == 7)
         #expect(try app("Safran").apple)
         let t = Disque.taille(try app("Papillon Notes").url)
         #expect(t >= 480_000 && t < 520_000)
@@ -38,7 +38,7 @@ final class MoteurTests {
             "~/Library/HTTPStorages/com.papillon.notes.binarycookies", "~/Library/LaunchAgents/com.papillon.notes.rappel.plist",
         ])
         // Le nom seul ne suffit pas : proposé, mais à vérifier.
-        #expect(courts(f.filter { $0.certitude == .aVerifier }) == ["~/Library/Application Support/Papillon Notes"])
+        #expect(courts(f.filter { $0.certitude == .aVerifier }) == ["~/Library/Application Support/Papillon Notes", l.cheminCourt(l.partage.appending(path: "Papillon Notes_assistant"))])
     }
 
     @Test func neMelangePasDeuxAppsAuNomProche() throws {
@@ -156,7 +156,7 @@ final class MoteurTests {
             #expect(try #require(d.corbeille).path.hasPrefix(l.corbeille.path + "/"))
         }
         #expect(existe(l.racine, "Applications/Papillon Notes Pro.app"))
-        #expect(n.annuler(b).isEmpty)
+        #expect(n.remettre(b.deplaces).isEmpty)
         #expect(empreinte().subtracting(avant) == ["Maison/.Trash"])
         #expect(avant.isSubset(of: empreinte()))
     }
@@ -166,7 +166,7 @@ final class MoteurTests {
         let n = Nettoyeur(l)
         let b = n.mettreALaCorbeille(f)
         try FauxMac.fichier(l.maison, "Applications/Minuteur.app/nouveau", 1)
-        #expect(n.annuler(b).count == 1)
+        #expect(n.remettre(b.deplaces).count == 1)
         #expect(existe(l.maison, "Applications/Minuteur.app/nouveau"))
     }
 
@@ -231,5 +231,162 @@ final class MoteurTests {
         #expect(!Identifiants.ressembleAUnIdentifiant("default.store.shm"))
         #expect(Identifiants.editeur("io.github.moi.App") == "io.github.moi")
         #expect(Identifiants.estApple("243LU875E5.groups.com.apple.podcasts"))
+    }
+
+    // MARK: 2.0
+
+    @Test func lesDonneesDUnNavigateurNeSontPasCochees() throws {
+        let a = try app("Boussole")
+        #expect(a.precieux == Identifiants.favoris)
+        #expect(try app("Papillon Notes").precieux == nil)
+        let f = analyse.fichiers(de: a)
+        let donnees = try #require(f.first { $0.url.path.hasSuffix("Application Support/net.boussole.navigateur") })
+        #expect(donnees.certitude == .aVerifier)
+        #expect(f.first { $0.categorie == .cache }?.certitude == .sure)
+        #expect(Identifiants.precieux("org.whispersystems.signal-desktop") == "tes conversations")
+        #expect(Identifiants.precieux("org.mozilla.thunderbird") == "tes e-mails")
+        #expect(Identifiants.precieux("com.brave.Browser") == Identifiants.favoris)
+    }
+
+    @Test func leDossierPartageNeDonneQueDesDossiersAVerifier() throws {
+        try FauxMac.fichier(l.partage, "com.vieuxstudio.Montage/cache.bin", 1)
+        try FauxMac.fichier(l.partage, "com.vieuxstudio.rapport", 1)
+        try FauxMac.fichier(l.partage, "photo.jpg", 1)
+        let g = Gardien(l)
+        #expect(throws: Refus.self) { try g.verifier(l.partage) }
+        #expect(throws: Refus.self) { try g.verifier(l.partage.appending(path: "com.vieuxstudio.rapport")) }
+        #expect(throws: Refus.self) { try g.verifier(l.partage.appending(path: "photo.jpg")) }
+        #expect(throws: Refus.self) { try g.verifier(l.partage.appending(path: "Studio Corail/licence.bin")) }
+        let e = analyse.restes().flatMap(\.elements).filter { $0.url.path.hasPrefix(l.partage.path + "/") }
+        #expect(e.contains { $0.url.lastPathComponent == "com.vieuxstudio.Montage" })
+        #expect(e.allSatisfy { $0.certitude != .sure })
+    }
+
+    @Test func reconnaitLesRestesDUneAppPartieASonNom() throws {
+        try FauxMac.fichier(l.partage, "Vieux Lecteur_5/x.bin", 1)
+        #expect(!analyse.restes().flatMap(\.elements).contains { $0.url.lastPathComponent == "Vieux Lecteur_5" })
+        let r = analyse.restes(parties: [AppPartie(nom: "Vieux Lecteur", identifiant: "fr.disparu.lecteur")])
+        let x = try #require(r.first { $0.nom == "Vieux Lecteur" }?.elements.first)
+        #expect(x.certitude == .aVerifier)
+        // Une app encore installée ne laisse pas de restes.
+        let n = analyse.restes(parties: [AppPartie(nom: "Papillon Notes", identifiant: "com.papillon.notes")]).flatMap(\.elements)
+        #expect(!n.contains { $0.url.lastPathComponent.hasPrefix("Papillon Notes") })
+        #expect(Identifiants.prolonge("CleanMyMac_5_HealthMonitor", "CleanMyMac_5", autres: []))
+        #expect(!Identifiants.prolonge("Papillon Notes Pro", "Papillon Notes", autres: ["papillonnotespro"]))
+        #expect(!Identifiants.prolonge("Notesque", "Notes", autres: []))
+    }
+
+    @Test func lHistoriquePermetDeRemettrePlusTard() throws {
+        let a = try app("Papillon Notes"), avant = empreinte()
+        let b = Nettoyeur(l).mettreALaCorbeille(analyse.fichiers(de: a).filter { $0.certitude == .sure })
+        Historique(l).ecrire([Passage(titre: "x", app: a, bilan: b)])
+        // Plus tard, dans une nouvelle session.
+        let p = try #require(Historique(l).lire().first)
+        #expect(p.identifiantApp == "com.papillon.notes" && p.recuperables.count == b.deplaces.count)
+        #expect(Nettoyeur(l).remettre(p.recuperables).isEmpty)
+        #expect(avant.isSubset(of: empreinte()))
+        #expect(p.recuperables.isEmpty)
+    }
+
+    @Test func unHistoriqueTrafiqueNeDeplaceRien() throws {
+        try FauxMac.fichier(l.corbeille, "x.txt", 1)
+        let dansLaCorbeille = l.corbeille.appending(path: "x.txt"), documents = l.maison.appending(path: "Documents")
+        try FauxMac.fichier(documents, "secret.txt", 1)
+        let secret = documents.appending(path: "secret.txt")
+        let mauvais: [(URL, URL)] = [
+            (l.maison.appending(path: ".zshrc"), dansLaCorbeille), (documents.appending(path: "a.txt"), dansLaCorbeille),
+            (l.biblio.appending(path: "Preferences/com.apple.dock.plist"), dansLaCorbeille),
+            (l.biblio.appending(path: "Caches/com.x.y"), secret), (l.biblio.appending(path: "Caches/com.x.y"), l.corbeille.appending(path: "../Documents/secret.txt")),
+        ]
+        for (o, c) in mauvais { #expect(Nettoyeur(l).remettre([.init(origine: o, corbeille: c, taille: 0)]).count == 1, "\(o.path)") }
+        #expect(Disque.existe(secret) && Disque.existe(dansLaCorbeille))
+    }
+
+    @Test func seulsLesCachesPrevusSontRecreables() throws {
+        let r = analyse.recreables()
+        #expect(Set(r.map(\.nom)).isSubset(of: Set(Gardien.recreables.map(\.nom))))
+        let g = Gardien(l)
+        try g.verifier(l.maison.appending(path: ".gradle/caches"))
+        for c in [".gradle", ".gradle/caches/jars.bin", "Library/Developer", "Library/Developer/Xcode", "Library/Developer/Xcode/DerivedData/Projet", ".ssh"] {
+            #expect(throws: Refus.self, "\(c)") { try g.verifier(l.maison.appending(path: c)) }
+        }
+        // DerivedData déplacé ailleurs par un lien : on n'y touche pas.
+        let dd = l.biblio.appending(path: "Developer/Xcode/DerivedData")
+        try FileManager.default.removeItem(at: dd)
+        try FileManager.default.createSymbolicLink(at: dd, withDestinationURL: l.maison.appending(path: "Documents"))
+        #expect(throws: Refus.lien) { try g.verifier(dd) }
+    }
+
+    @Test func laCarteDuDisqueTombeJuste() async throws {
+        let avant = empreinte()
+        let c = await CarteDisque.mesurer(l, occupe: 1_000_000_000, seuil: 50_000, gros: 1_000_000)
+        #expect(empreinte() == avant)
+        let maison = try #require(c.racines.first { $0.chemin == l.maison.path })
+        #expect(abs(maison.taille - Disque.taille(l.maison)) < 1_000_000)
+        #expect(c.racines == c.racines.sorted { $0.taille > $1.taille })
+        #expect(c.systeme + c.racines.reduce(0) { $0 + $1.taille } == 1_000_000_000)
+        func verifie(_ n: Noeud) { #expect(n.reste >= 0 && n.enfants.reduce(0) { $0 + $1.taille } <= n.taille); n.enfants.forEach(verifie) }
+        c.racines.forEach(verifie)
+        #expect(c.grosFichiers.map(\.nom) == ["Studio Corail 12.dmg", "Vacances à la mer.mov", "Anniversaire.mov"])
+        #expect(!c.grosFichiers.contains { $0.chemin.hasPrefix(l.biblio.path) })
+        // Une app est un seul élément, pas un dossier à ouvrir.
+        let apps = try #require(c.racines.first { $0.nom == "Applications" })
+        #expect(apps.enfants.allSatisfy { !$0.nom.hasSuffix(".app") || !$0.ouvrable })
+    }
+
+    @Test func unSousDossierIllisibleNeFaitPasPerdreSonParent() async throws {
+        let mesurer = { [l] in await CarteDisque.mesurer(l, occupe: 0, seuil: 50_000).racines.first { $0.chemin == l.maison.path } }
+        let avant = try #require(await mesurer())
+        let ferme = l.biblio.appending(path: "Application Support/com.ferme/dedans")
+        try FileManager.default.createDirectory(at: ferme, withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ferme.path) }
+        let apres = try #require(await mesurer())
+        #expect(apres.taille == avant.taille)
+        #expect(apres.enfants.map(\.nom) == avant.enfants.map(\.nom))
+    }
+
+    @Test func litLaSante() throws {
+        func j(_ n: Double) -> Date { Date(timeIntervalSinceNow: -n * 86_400) }
+        #expect(Sante.sauvegarde(destinations: "No destinations configured.", derniere: nil).etat == .attention)
+        #expect(Sante.sauvegarde(destinations: "Name : Disque", derniere: j(2)).etat == .bien)
+        #expect(Sante.sauvegarde(destinations: "Name : Disque", derniere: j(60)).etat == .probleme)
+        #expect(Sante.sauvegarde(destinations: "", derniere: nil).etat == .inconnu)
+        #expect(Sante.place(libre: 2, total: 100)?.etat == .probleme)
+        #expect(Sante.place(libre: 50, total: 100)?.etat == .bien)
+        #expect(Sante.batterie(json: "{}") == nil)
+        #expect(Sante.fileVault("FileVault is Off.").etat == .attention && Sante.fileVault("").etat == .inconnu)
+        #expect(Sante.pareFeu("Firewall is disabled. (State = 0)").etat == .attention && Sante.pareFeu("").etat == .inconnu)
+        #expect(Sante.protections(sip: "status: disabled.", gatekeeper: "assessments enabled").etat == .probleme)
+        #expect(Sante.protections(sip: "", gatekeeper: "").etat == .inconnu)
+        #expect(Sante.misesAJour(["RecommendedUpdates": [["Display Name": "macOS 99"]]]).etat == .attention)
+        #expect(Sante.redemarrage(depuis: j(40))?.etat == .attention)
+    }
+
+    @Test func leFinderNAssociePasAuHasard() {
+        let a = URL(fileURLWithPath: "/a/Un.plist"), b = URL(fileURLWithPath: "/a/Deux")
+        let ta = URL(fileURLWithPath: "/t/Un 2.plist"), tb = URL(fileURLWithPath: "/t/Deux")
+        #expect(Finder.associer([a, b], [ta, tb]) == [a: ta, b: tb])
+        #expect(Finder.associer([a, b], [tb, ta]).isEmpty)
+        #expect(Finder.associer([a, b], [ta]).isEmpty)
+    }
+
+    @Test func unSeulAppelAuFinderPourToutLAdmin() throws {
+        let f = analyse.fichiers(de: try app("Papillon Notes")).filter { $0.certitude == .sure }
+        let l = self.l
+        final class Compteur: @unchecked Sendable { var n = 0 }
+        let c = Compteur()
+        let n = Nettoyeur(l, depot: { _ in throw Refus.horsZone }, depotAdmin: { urls in
+            c.n += 1
+            var r: [URL: URL] = [:]
+            try? FileManager.default.createDirectory(at: l.corbeille, withIntermediateDirectories: true)
+            for u in urls { let d = l.corbeille.appending(path: "\(UUID().uuidString) \(u.lastPathComponent)"); try? FileManager.default.moveItem(at: u, to: d); r[u] = d }
+            return r
+        })
+        let b = n.mettreALaCorbeille(f)
+        #expect(b.echecs.isEmpty && b.deplaces.count == f.count && c.n <= 2)
+        #expect(n.remettre(b.deplaces).isEmpty)
+        // Mot de passe annulé : l'app reste, ses réglages aussi.
+        let refus = Nettoyeur(l, depot: { _ in throw Refus.horsZone }, depotAdmin: { _ in [:] }).mettreALaCorbeille(f)
+        #expect(refus.deplaces.isEmpty && refus.echecs.count == 1)
     }
 }

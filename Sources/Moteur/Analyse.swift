@@ -23,6 +23,7 @@ public struct Analyse: Sendable {
                 r.append(Entree(url: u, nom: u.lastPathComponent, categorie: c, systeme: true))
             }
         }
+        for u in Disque.contenu(lieux.partage) { r.append(Entree(url: u, nom: u.lastPathComponent, categorie: .donnees, systeme: false)) }
         return r.filter { !Identifiants.estApple($0.nom) && !Identifiants.estApple($0.url.lastPathComponent) }
     }
 
@@ -57,35 +58,42 @@ public struct Analyse: Sendable {
         let morceaux = app.identifiant.split(separator: ".")
         let editeur = morceaux.count >= 3 ? Identifiants.simplifier(String(morceaux[1])) : ""
 
+        let autresNoms = Set(inventaire.toutes.filter { $0.id != app.id }.map { Identifiants.simplifier($0.nom) })
+        func ajouter(_ e: Entree, _ u: URL, _ c: Certitude, _ raison: String) {
+            // Mots de passe, conversations… : jamais cochés d'office.
+            let precieux = [.donnees, .conteneur, .groupe].contains(e.categorie) ? app.precieux : nil
+            if let x = element(u, e.categorie, precieux == nil ? c : .aVerifier, precieux.map { "Peut contenir \($0)" } ?? raison, systeme: e.systeme) { res.append(x) }
+        }
+
         for e in entrees() {
             let net = Identifiants.nettoyer(e.nom)
             let proprios = inventaire.proprietaires(net)
             if proprios.contains(where: { $0.id == app.id }) {
                 let partage = proprios.count > 1
-                if let x = element(e.url, e.categorie, partage ? .aVerifier : .sure,
-                                   partage ? "Partagé avec une autre copie de l'app" : "Porte l'identifiant de l'app", systeme: e.systeme) { res.append(x) }
+                ajouter(e, e.url, partage ? .aVerifier : .sure, partage ? "Partagé avec une autre copie de l'app" : "Porte l'identifiant de l'app")
                 continue
             }
             if !proprios.isEmpty { continue }
             if e.categorie == .groupe, app.groupes.contains(e.nom) {
                 let partage = inventaire.toutes.contains { $0.id != app.id && $0.groupes.contains(e.nom) }
-                if let x = element(e.url, e.categorie, partage ? .aVerifier : .sure,
-                                   partage ? "Partagé avec une autre app" : "Déclaré dans la signature de l'app") { res.append(x) }
+                ajouter(e, e.url, partage ? .aVerifier : .sure, partage ? "Partagé avec une autre app" : "Déclaré dans la signature de l'app")
                 continue
             }
             if e.categorie == .arrierePlan, let p = Taches.programme(e.url), lieux.resoudre(p).path.hasPrefix(app.url.path + "/") {
-                if let x = element(e.url, e.categorie, .sure, "Lance un programme de l'app", systeme: e.systeme) { res.append(x) }
+                ajouter(e, e.url, .sure, "Lance un programme de l'app")
                 continue
             }
             guard [.donnees, .cache, .journaux].contains(e.categorie), nomApp.count >= 3 else { continue }
             let n = Identifiants.simplifier(e.nom)
             if n == nomApp {
-                if let x = element(e.url, e.categorie, .aVerifier, homonyme ? "Même nom, mais plusieurs apps le portent" : "Même nom que l'app", systeme: e.systeme) { res.append(x) }
+                ajouter(e, e.url, .aVerifier, homonyme ? "Même nom, mais plusieurs apps le portent" : "Même nom que l'app")
+            } else if Identifiants.prolonge(e.nom, app.nom, autres: autresNoms) {
+                ajouter(e, e.url, .aVerifier, "Son nom commence comme celui de l'app")
             } else if e.categorie != .journaux, editeur.count >= 3, n.hasPrefix(editeur) || editeur.hasPrefix(n), n.count >= 3 {
                 for u in Disque.contenu(e.url) {
                     let s = Identifiants.simplifier(u.lastPathComponent)
                     if s == nomApp || (dernier.count >= 4 && s == dernier) {
-                        if let x = element(u, e.categorie, .aVerifier, "Dossier de l'app chez son éditeur", systeme: e.systeme) { res.append(x) }
+                        ajouter(e, u, .aVerifier, "Dossier de l'app chez son éditeur")
                     }
                 }
             }
@@ -96,7 +104,8 @@ public struct Analyse: Sendable {
     // MARK: Restes
 
     /// - Parameter connue: demande à macOS s'il connaît encore une app avec cet identifiant.
-    public func restes(connue: @Sendable (String) -> Bool = { _ in false }) -> [Reste] {
+    /// - Parameter parties: apps supprimées récemment, pour reconnaître leurs dossiers au nom.
+    public func restes(parties: [AppPartie] = [], connue: @Sendable (String) -> Bool = { _ in false }) -> [Reste] {
         let editeurs = Set(inventaire.toutes.flatMap(\.tousIdentifiants).map(Identifiants.editeur))
         let groupesInstalles = Set(inventaire.toutes.flatMap(\.groupes))
         let nomsInstalles = Set(inventaire.toutes.map { Identifiants.simplifier($0.nom) })
@@ -127,6 +136,12 @@ public struct Analyse: Sendable {
                 certitude = .aVerifier
                 raison = "Une app installée porte un nom proche"
             }
+            if let p = Identifiants.precieux(net), [.donnees, .conteneur, .groupe].contains(e.categorie) {
+                certitude = .aVerifier
+                raison = "Peut contenir \(p)"
+            }
+            // Tout le monde peut y déposer un fichier : jamais coché d'office.
+            if e.url.deletingLastPathComponent().path == lieux.partage.path { certitude = .aVerifier }
             guard let x = element(e.url, e.categorie, certitude, raison, systeme: e.systeme) else { continue }
             paquets[cle, default: []].append(x)
             if noms[cle] == nil {
@@ -151,6 +166,23 @@ public struct Analyse: Sendable {
                   let x = element(e.url, e.categorie, .aVerifier, "Même nom que l'app disparue", systeme: e.systeme) else { continue }
             paquets[cle, default: []].append(x)
         }
+        // Les apps qu'on sait parties : leurs dossiers se reconnaissent à leur nom, même sans identifiant.
+        let installes = Set(inventaire.toutes.map { $0.identifiant.lowercased() })
+        var pris = Set(paquets.values.joined().map(\.id))
+        for p in parties where !installes.contains(p.identifiant.lowercased()) {
+            let nom = Identifiants.simplifier(p.nom), cle = Identifiants.racineApp(p.identifiant)
+            guard nom.count >= 3, !nomsInstalles.contains(nom) else { continue }
+            if paquets[cle] != nil { noms[cle] = p.nom }
+            for e in toutes where [.donnees, .cache, .journaux].contains(e.categorie) && !pris.contains(e.url.path) {
+                guard Identifiants.simplifier(e.nom) == nom || Identifiants.prolonge(e.nom, p.nom, autres: nomsInstalles),
+                      inventaire.proprietaires(Identifiants.nettoyer(e.nom)).isEmpty else { continue }
+                let raison = Identifiants.precieux(p.identifiant).map { "Peut contenir \($0)" } ?? "Porte le nom de \(p.nom), que tu as supprimée"
+                guard let x = element(e.url, e.categorie, .aVerifier, raison, systeme: e.systeme) else { continue }
+                paquets[cle, default: []].append(x)
+                noms[cle] = p.nom
+                pris.insert(x.id)
+            }
+        }
         return paquets.map { Reste(id: $0.key, nom: noms[$0.key] ?? $0.key, elements: $0.value) }
             .sorted { $0.taille > $1.taille }
     }
@@ -158,6 +190,16 @@ public struct Analyse: Sendable {
     private static func morceauxOriginaux(_ nom: String, _ net: String) -> [String] {
         guard let r = nom.range(of: net, options: .caseInsensitive) else { return net.split(separator: ".").map(String.init) }
         return nom[r].split(separator: ".").map(String.init)
+    }
+
+    // MARK: Fichiers recréables
+
+    public func recreables() -> [Recreable] {
+        Gardien.recreables.compactMap { r in
+            let u = lieux.maison.appending(path: r.chemin)
+            guard Disque.existe(u), !Disque.estLien(u), let x = element(u, .recreable, .sure, r.texte), x.taille >= 1_000_000 else { return nil }
+            return Recreable(nom: r.nom, texte: r.texte, element: x)
+        }.sorted { $0.element.taille > $1.element.taille }
     }
 
     // MARK: Installateurs

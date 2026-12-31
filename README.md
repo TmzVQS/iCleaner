@@ -2,12 +2,12 @@
 
 <h1 align="center">iCleaner</h1>
 
-<p align="center">Désinstalle proprement tes apps Mac et range ce que les anciennes ont laissé.<br>
+<p align="center">Nettoie ton Mac et prends-en soin, simplement.<br>
 Gratuit, en français, sans compte. Rien ne quitte ton Mac.</p>
 
 <p align="center"><a href="https://github.com/TmzVQS/iCleaner/releases/latest"><b>Télécharger la dernière version</b></a></p>
 
-<p align="center"><img src="docs/accueil.png" width="820" alt="Accueil d'iCleaner : la place à libérer et les quatre rubriques"></p>
+<p align="center"><img src="docs/accueil.png" width="820" alt="Accueil d'iCleaner : la place à libérer et les six rubriques"></p>
 
 ## Ce que ça fait
 
@@ -17,7 +17,18 @@ Gratuit, en français, sans compte. Rien ne quitte ton Mac.</p>
 
 **🟢 Fichiers d'installation.** Les vieux `.dmg`, `.pkg` et `.xip` de Téléchargements et du Bureau.
 
+**🔵 Ce qui prend de la place.** Tout ton disque, du plus gros au plus petit, avec un mot d'explication. iCleaner montre tes gros fichiers mais ne les supprime pas : la loupe les ouvre dans le Finder. Seuls les caches d'outils de développement (Xcode, Gradle, npm…) peuvent partir d'ici, car ils se recréent.
+
+**🩷 Santé du Mac.** Sauvegarde, batterie, disque, place libre, mises à jour, FileVault et pare-feu : ce qui va, ce qui ne va pas, et le bouton pour régler ça.
+
+**🟤 Historique.** Tes anciens nettoyages, à remettre en place tant que la Corbeille n'est pas vidée.
+
 **🟣 Lancements automatiques.** Ce qui s'ouvre tout seul, qui l'a créé et à quoi ça sert, en mots simples.
+
+<p align="center">
+  <img src="docs/place.png" width="410" alt="Exploration du disque, du plus gros dossier au plus petit">
+  <img src="docs/sante.png" width="410" alt="Santé du Mac, avec un point à regarder">
+</p>
 
 <p align="center">
   <img src="docs/app.png" width="410" alt="Détail d'une app et répartition de la place prise">
@@ -40,6 +51,10 @@ iCleaner refuse de toucher :
 
 Chaque fichier est revérifié juste avant d'être déplacé.
 
+Pour les navigateurs, les messageries, les gestionnaires de mots de passe et les apps de notes les plus connus, iCleaner te prévient et ne coche pas leurs données.
+
+<p align="center"><img src="docs/navigateur.png" width="620" alt="Avertissement avant de désinstaller un navigateur"></p>
+
 **À savoir :** iCleaner reconnaît les fichiers à leur identifiant et à leur nom. Il peut en manquer, ou mal en classer un. Lis la liste avant de valider, et attends un jour ou deux avant de vider la Corbeille. Les réglages d'une ancienne app peuvent encore servir si tu comptes la réinstaller.
 
 ## Installer
@@ -53,13 +68,17 @@ Il faut macOS 14 ou plus récent et un Mac Apple Silicon (M1 et suivants). L'app
 
 Pour certains fichiers protégés, le Finder demande ton mot de passe. iCleaner ne le voit jamais.
 
-L'app ne se met pas à jour toute seule : les nouvelles versions sont sur cette page.
+Les mises à jour sont proposées dans l'app. Une nouvelle version n'est installée que si elle porte la même signature que la tienne.
+
+Si tu as la 1.1.0, télécharge la 2.0.0 à la main une dernière fois.
 
 <p align="center"><img src="docs/lancements.png" width="620" alt="Lancements automatiques expliqués"></p>
 
 ## Vie privée
 
-iCleaner ne se connecte pas à Internet, ne collecte rien et n'envoie rien.
+iCleaner ne collecte rien et n'envoie rien de tes fichiers. Sa seule connexion : demander à GitHub, une fois par jour au plus, s'il existe une nouvelle version. Tu peux la couper dans le menu **iCleaner**.
+
+L'historique est un petit fichier gardé sur ton Mac.
 
 ## Pour les développeurs
 

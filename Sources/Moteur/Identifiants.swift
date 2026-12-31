@@ -17,6 +17,42 @@ public enum Identifiants {
         "com.onevcat.kingfisher", "org.sparkle-project", "com.breakpad", "org.webkit.",
     ]
 
+    private static let navigateurs = [
+        "com.google.chrome", "org.mozilla.", "com.brave.browser", "com.vivaldi.", "com.operasoftware.", "company.thebrowser.",
+        "com.microsoft.edgemac", "org.chromium.", "com.duckduckgo.macos", "com.kagi.", "app.zen-browser.", "org.torproject.",
+    ]
+    private static let nomsNavigateurs: Set<String> = [
+        "google", "chrome", "googlechrome", "firefox", "mozilla", "bravesoftware", "vivaldi", "opera", "arc", "dia", "microsoftedge",
+        "librewolf", "chromium", "zen", "orion", "torbrowser",
+    ]
+
+    static func estNavigateur(_ nom: String) -> Bool {
+        let n = nom.lowercased()
+        return navigateurs.contains { n.hasPrefix($0) } || nomsNavigateurs.contains(simplifier(nom))
+    }
+
+    static let favoris = "tes favoris et tes mots de passe"
+    private static let contenusPrecieux: [(String, [String])] = [
+        ("tes mots de passe", ["com.1password.", "com.agilebits.", "com.bitwarden.", "org.keepassxc.", "com.dashlane.", "me.proton.pass", "com.lastpass.", "in.sinew.enpass"]),
+        ("tes e-mails", ["org.mozilla.thunderbird", "com.microsoft.outlook", "com.readdle.", "it.bloop.airmail", "com.freron.mailmate", "ch.protonmail.", "com.mimestream."]),
+        ("tes conversations", ["org.whispersystems.", "net.whatsapp.", "ru.keepcoder.telegram", "org.telegram.", "com.tdesktop.telegram", "im.riot.", "com.viber."]),
+        ("tes notes", ["md.obsidian", "net.shinyfrog.bear", "notion.id", "org.standardnotes.", "com.evernote.", "net.cozic.joplin", "com.logseq."]),
+    ]
+
+    /// Ce qu'on perdrait vraiment en supprimant les données de cette app.
+    static func precieux(_ id: String) -> String? {
+        let n = id.lowercased()
+        return contenusPrecieux.first { $0.1.contains { n.hasPrefix($0) } }?.0 ?? (estNavigateur(id) ? favoris : nil)
+    }
+
+    /// « CleanMyMac_5_HealthMonitor » prolonge « CleanMyMac_5 », mais « Papillon Notes Pro » est une autre app que « Papillon Notes ».
+    static func prolonge(_ dossier: String, _ nomApp: String, autres: Set<String>) -> Bool {
+        let d = dossier.lowercased(), a = nomApp.lowercased()
+        guard a.count >= 4, d.hasPrefix(a), d.count > a.count, "_-. ".contains(d[d.index(d.startIndex, offsetBy: a.count)]) else { return false }
+        let s = simplifier(dossier), sa = simplifier(nomApp)
+        return !autres.contains { $0.count > sa.count && s.hasPrefix($0) }
+    }
+
     static func estApple(_ nom: String) -> Bool {
         let n = "." + nom.lowercased() + "."
         return n.contains(".com.apple.")

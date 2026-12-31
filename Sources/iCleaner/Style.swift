@@ -177,6 +177,9 @@ struct FondColore: View {
     }
 }
 
+func ouvrirReglages(_ lien: String) { if let u = URL(string: lien) { NSWorkspace.shared.open(u) } }
+func montrer(_ u: URL) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+
 struct DemandeAcces: View {
     var body: some View {
         Encart(symbole: "hand.raised.fill", couleur: .orange, titre: "Une dernière étape : autoriser iCleaner",
@@ -257,7 +260,7 @@ enum Famille: Int, CaseIterable, Identifiable {
         switch c {
         case .application, .installateur: self = .app
         case .donnees, .conteneur, .groupe: self = .donnees
-        case .cache, .journaux, .etat, .web: self = .temporaires
+        case .cache, .journaux, .etat, .web, .recreable: self = .temporaires
         case .reglages, .arrierePlan, .outil: self = .reglages
         }
     }

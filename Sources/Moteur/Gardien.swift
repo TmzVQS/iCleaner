@@ -34,8 +34,37 @@ public struct Gardien: Sendable {
     /// Dossiers communs : on peut proposer une app rangée dedans, jamais le dossier entier.
     static let dossiersCommuns: Set<String> = [
         "byhost", "google", "microsoft", "mozilla", "adobe", "bravesoftware", "nch software", "crashreporter", "apple",
-        "addressbook", "clouddocs", "icloud", "mobilesync", "fileprovider", "knowledge", "dock", "music", "facetime",
+        "relocated items", "sc info", "adi", "addressbook", "clouddocs", "icloud", "mobilesync", "fileprovider", "knowledge", "dock", "music", "facetime",
     ]
+
+    /// Caches d'outils de développement : ces chemins exacts, et rien d'autre, se recréent tout seuls.
+    static let recreables: [(chemin: String, nom: String, texte: String)] = [
+        ("Library/Developer/Xcode/DerivedData", "Constructions Xcode", "Xcode les refait à la prochaine compilation."),
+        ("Library/Developer/Xcode/iOS DeviceSupport", "Fichiers d'appareils Xcode", "Recréés quand tu branches un iPhone ou un iPad."),
+        ("Library/Developer/CoreSimulator/Caches", "Cache des simulateurs", "Recréé par le simulateur."),
+        (".gradle/caches", "Cache Gradle (Android)", "Téléchargé à nouveau à la prochaine construction."),
+        (".npm/_cacache", "Cache npm", "Téléchargé à nouveau si besoin."),
+        (".cargo/registry/cache", "Cache Rust", "Téléchargé à nouveau si besoin."),
+        ("Library/Caches/Homebrew", "Cache Homebrew", "D'anciens téléchargements d'outils."),
+        ("Library/Caches/pip", "Cache Python", "Téléchargé à nouveau si besoin."),
+        ("Library/Caches/CocoaPods", "Cache CocoaPods", "Téléchargé à nouveau si besoin."),
+        ("Library/Caches/Yarn", "Cache Yarn", "Téléchargé à nouveau si besoin."),
+        ("Library/Caches/go-build", "Cache Go", "Refait à la prochaine compilation."),
+        ("Library/Caches/ms-playwright", "Navigateurs de test Playwright", "À réinstaller avec « playwright install » si tu t'en sers."),
+        ("Library/Caches/org.swift.swiftpm", "Cache Swift", "Téléchargé à nouveau si besoin."),
+    ]
+
+    /// Un fichier ne peut être remis en place que là où iCleaner aurait eu le droit de le prendre.
+    func destinationPermise(_ url: URL) -> Bool {
+        guard !url.pathComponents.contains(".."), !url.pathComponents.contains(where: Identifiants.estApple) else { return false }
+        let u = URL(fileURLWithPath: url.path), parent = u.deletingLastPathComponent()
+        guard Disque.cheminReel(parent).path == parent.path else { return false }
+        return estRecreable(u) || zonePermise(u, parent)
+            || lieux.dossiersApps.contains { u.path.hasPrefix($0.path + "/") && u.pathExtension == "app" }
+            || (lieux.dossiersInstallateurs.contains { $0.path == parent.path } && Self.extensionsInstallateur.contains(u.pathExtension.lowercased()))
+    }
+
+    private func estRecreable(_ u: URL) -> Bool { Self.recreables.contains { lieux.maison.appending(path: $0.chemin).path == u.path } }
 
     public func verifier(_ url: URL) throws {
         guard !url.pathComponents.contains("..") else { throw Refus.horsZone }
@@ -45,6 +74,10 @@ public struct Gardien: Sendable {
         guard Disque.cheminReel(parent).path == parent.path else { throw Refus.lien }
         guard !u.pathComponents.contains(where: Identifiants.estApple) else { throw Refus.apple }
 
+        if estRecreable(u) {
+            guard !Disque.estLien(u) else { throw Refus.lien }
+            return
+        }
         // 1. Une app
         for d in lieux.dossiersApps where u.path.hasPrefix(d.path + "/") {
             guard u.pathExtension == "app" else { throw Refus.pasUneApp }
@@ -61,6 +94,8 @@ public struct Gardien: Sendable {
         }
         // 3. Un fichier d'app dans une Bibliothèque
         guard zonePermise(u, parent) else { throw Refus.horsZone }
+        // Dans le dossier partagé, un simple fichier est peut-être un document : seulement les dossiers.
+        if parent.path == lieux.partage.path, (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true { throw Refus.personnel }
         guard !Self.dossiersCommuns.contains(u.lastPathComponent.lowercased()) else { throw Refus.horsZone }
         switch Disque.examiner(u) {
         case .banal: break
@@ -70,6 +105,7 @@ public struct Gardien: Sendable {
     }
 
     private func zonePermise(_ u: URL, _ parent: URL) -> Bool {
+        if parent.path == lieux.partage.path { return !u.lastPathComponent.hasPrefix(".") && !u.lastPathComponent.lowercased().hasPrefix("previously relocated") }
         for (base, zones) in [(lieux.biblio, Self.zonesUtilisateur), (lieux.biblioSysteme, Self.zonesSysteme)] {
             for (z, c) in zones {
                 let zone = base.appending(path: z).path

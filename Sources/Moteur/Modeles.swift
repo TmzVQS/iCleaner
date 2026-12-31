@@ -22,6 +22,7 @@ public struct Lieux: Sendable {
 
     public var biblio: URL { maison.appending(path: "Library") }
     public var biblioSysteme: URL { racine.appending(path: "Library") }
+    public var partage: URL { racine.appending(path: "Users/Shared") }
     public var dossiersApps: [URL] { [racine.appending(path: "Applications"), maison.appending(path: "Applications")] }
     public var dossiersInstallateurs: [URL] { [maison.appending(path: "Downloads"), maison.appending(path: "Desktop")] }
     public var corbeille: URL { maison.appending(path: ".Trash") }
@@ -58,6 +59,7 @@ public enum Categorie: String, CaseIterable, Sendable {
     case arrierePlan = "Lancement en arrière-plan"
     case outil = "Outil système de l'app"
     case installateur = "Installateur"
+    case recreable = "Fichiers recréables"
 }
 
 public struct Element: Identifiable, Hashable, Sendable {
@@ -85,6 +87,8 @@ public struct AppInstallee: Identifiable, Hashable, Sendable {
     public let identifiantsInclus: [String]
     public let groupes: [String]
     public let apple: Bool
+    /// Ce que ses données contiennent d'irremplaçable : « tes favoris et tes mots de passe », « tes conversations »…
+    public let precieux: String?
     public let derniereUtilisation: Date?
 
     public var tousIdentifiants: [String] { [identifiant] + identifiantsInclus }
@@ -120,4 +124,11 @@ public struct Installateur: Identifiable, Sendable {
     public func jours(depuis maintenant: Date = Date()) -> Int {
         max(0, Calendar.current.dateComponents([.day], from: date, to: maintenant).day ?? 0)
     }
+}
+
+/// Une app déjà supprimée, connue par l'historique ou encore dans la Corbeille.
+public struct AppPartie: Hashable, Sendable {
+    public let nom: String
+    public let identifiant: String
+    public init(nom: String, identifiant: String) { self.nom = nom; self.identifiant = identifiant }
 }

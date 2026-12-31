@@ -26,6 +26,14 @@ public struct Inventaire: Sendable {
         return Inventaire(apps: apps, ailleurs: ailleurs)
     }
 
+    /// Les apps encore dans la Corbeille : leurs restes peuvent être reconnus à leur nom.
+    public static func dansLaCorbeille(_ lieux: Lieux) -> [AppPartie] {
+        Disque.contenu(lieux.corbeille).filter { $0.pathExtension == "app" }.compactMap { u in
+            guard let id = Disque.plist(u.appending(path: "Contents/Info.plist"))?["CFBundleIdentifier"] as? String, !Identifiants.estApple(id) else { return nil }
+            return AppPartie(nom: u.deletingPathExtension().lastPathComponent, identifiant: id)
+        }
+    }
+
     static func trouverApps(_ dossier: URL, profondeur: Int) -> [URL] {
         guard profondeur > 0 else { return [] }
         return Disque.contenu(dossier).flatMap { u -> [URL] in
@@ -46,6 +54,12 @@ public struct Inventaire: Sendable {
         let id = info["CFBundleIdentifier"] as? String ?? ""
         let nom = url.deletingPathExtension().lastPathComponent
         var inclus: [String] = []
+        let schemas = (info["CFBundleURLTypes"] as? [[String: Any]] ?? []).flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        let types = (info["CFBundleDocumentTypes"] as? [[String: Any]] ?? []).flatMap {
+            ($0["LSItemContentTypes"] as? [String] ?? []) + ($0["CFBundleTypeExtensions"] as? [String] ?? [])
+        }.map { $0.lowercased() }
+        // Un lecteur vidéo ouvre aussi des liens : un navigateur ouvre les liens et les pages HTML.
+        let web = schemas.contains { $0.lowercased() == "https" } && types.contains { ["public.html", "html", "htm"].contains($0) }
         for sous in ["Contents/PlugIns", "Contents/Extensions", "Contents/XPCServices", "Contents/Library/LoginItems",
                      "Contents/Library/SystemExtensions", "Contents/Helpers", "Contents/Frameworks"] {
             for u in Disque.contenu(url.appending(path: sous)) where ["app", "appex", "xpc", "systemextension"].contains(u.pathExtension) {
@@ -59,7 +73,8 @@ public struct Inventaire: Sendable {
         return AppInstallee(url: url, nom: nom, identifiant: id,
                             version: info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String ?? "",
                             identifiantsInclus: Array(Set(inclus)).sorted(), groupes: Signature.groupes(url),
-                            apple: Identifiants.estApple(id), derniereUtilisation: usage)
+                            apple: Identifiants.estApple(id),
+                            precieux: web ? Identifiants.favoris : Identifiants.precieux(id), derniereUtilisation: usage)
     }
 
     /// À qui appartient ce nom ? L'identifiant le plus précis gagne.
@@ -103,10 +118,37 @@ enum Signature {
 
 /// Le Finder demande lui-même le mot de passe pour les fichiers protégés, puis les met à la Corbeille.
 public enum Finder {
-    @Sendable public static func mettreALaCorbeille(_ url: URL) throws {
+    /// Le Finder rend les places dans l'ordre, et renomme en cas de doublon (« nom 2 »). Au moindre doute, on n'associe rien.
+    static func associer(_ urls: [URL], _ places: [URL]) -> [URL: URL] {
+        guard places.count == urls.count, zip(urls, places).allSatisfy({ u, p in
+            p.lastPathComponent.hasPrefix(u.deletingPathExtension().lastPathComponent)
+        }) else { return [:] }
+        return Dictionary(zip(urls, places)) { a, _ in a }
+    }
+
+    /// Un seul appel pour tous les fichiers, donc un seul mot de passe. Rend leur nouvelle place dans la Corbeille.
+    @Sendable public static func mettreALaCorbeille(_ urls: [URL]) -> [URL: URL] {
         // Le chemin est passé en argument, jamais collé dans le script.
-        _ = Commande.lancer("/usr/bin/osascript", ["-e", "on run argv", "-e",
-            "tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)", "-e", "end run", url.path])
+        let script = """
+        on run argv
+            set lesFichiers to {}
+            repeat with p in argv
+                set end of lesFichiers to (POSIX file (contents of p)) as alias
+            end repeat
+            with timeout of 600 seconds
+                tell application "Finder" to set r to delete lesFichiers
+            end timeout
+            if class of r is not list then set r to {r}
+            set sortie to ""
+            repeat with x in r
+                set sortie to sortie & (POSIX path of ((contents of x) as alias)) & linefeed
+            end repeat
+            return sortie
+        end run
+        """
+        let places = Commande.lancer("/usr/bin/osascript", ["-e", script] + urls.map(\.path)).split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
+        // Sans correspondance certaine, on ne propose pas de remettre en place.
+        return associer(urls, places)
     }
 }
 
