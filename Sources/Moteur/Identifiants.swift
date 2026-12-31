@@ -34,7 +34,7 @@ public enum Identifiants {
     static let favoris = "tes favoris et tes mots de passe"
     private static let contenusPrecieux: [(String, [String])] = [
         ("tes mots de passe", ["com.1password.", "com.agilebits.", "com.bitwarden.", "org.keepassxc.", "com.dashlane.", "me.proton.pass", "com.lastpass.", "in.sinew.enpass"]),
-        ("tes e-mails", ["org.mozilla.thunderbird", "com.microsoft.outlook", "com.readdle.", "it.bloop.airmail", "com.freron.mailmate", "ch.protonmail.", "com.mimestream."]),
+        ("tes e-mails", ["org.mozilla.thunderbird", "com.microsoft.outlook", "com.readdle.", "it.bloop.airmail", "com.freron.mailmate", "ch.protonmail.desktop", "com.mimestream."]),
         ("tes conversations", ["org.whispersystems.", "net.whatsapp.", "ru.keepcoder.telegram", "org.telegram.", "com.tdesktop.telegram", "im.riot.", "com.viber."]),
         ("tes notes", ["md.obsidian", "net.shinyfrog.bear", "notion.id", "org.standardnotes.", "com.evernote.", "net.cozic.joplin", "com.logseq."]),
     ]

@@ -245,6 +245,7 @@ final class MoteurTests {
         #expect(f.first { $0.categorie == .cache }?.certitude == .sure)
         #expect(Identifiants.precieux("org.whispersystems.signal-desktop") == "tes conversations")
         #expect(Identifiants.precieux("org.mozilla.thunderbird") == "tes e-mails")
+        #expect(Identifiants.precieux("ch.protonmail.drive") == nil)
         #expect(Identifiants.precieux("com.brave.Browser") == Identifiants.favoris)
     }
 
